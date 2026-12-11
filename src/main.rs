@@ -70,14 +70,10 @@ fn main() -> Result<()> {
 
     let auth_err_selector = Selector::parse("h2.title.error.alert.alert-danger")
         .expect("the auth error CSS selector should be valid");
-    if auth_response_body
-        .select(&auth_err_selector)
-        .find(|elem| {
-            elem.inner_html()
-                .contains("The login and password do not match.")
-        })
-        .is_some()
-    {
+    if auth_response_body.select(&auth_err_selector).any(|elem| {
+        elem.inner_html()
+            .contains("The login and password do not match.")
+    }) {
         let error = AuthError::WrongPassword;
         event!(Level::ERROR, %error);
         return Err(error.into());
