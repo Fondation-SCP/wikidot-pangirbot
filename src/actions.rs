@@ -9,10 +9,10 @@ use std::{
 
 use indicatif::{ProgressIterator, ProgressStyle};
 use scraper::{Html, Selector};
-use serde::{de::DeserializeOwned, Deserialize};
+use serde::{Deserialize, de::DeserializeOwned};
 use thiserror::Error;
-use tracing::{event, instrument, Level};
-use ureq::{http::StatusCode, Agent};
+use tracing::{Level, event, instrument};
+use ureq::{Agent, http::StatusCode};
 
 #[derive(Error, Debug)]
 enum ArgError {
@@ -105,7 +105,9 @@ pub fn replace(
             let mut stdin = std::io::stdin().lock();
             let mut input = String::new();
             if stdin.is_terminal() {
-                eprint!("No comment was provided. Provide one now (or press Enter to provide an empty comment): ");
+                eprint!(
+                    "No comment was provided. Provide one now (or press Enter to provide an empty comment): "
+                );
                 stdin.read_line(&mut input)?;
             }
             edit_options.comment = Some(input.trim().to_owned());
@@ -261,7 +263,7 @@ fn check_existence(
             encountered,
         } = slug_parse_result;
         let response = agent
-            .get(format!("https://{}.wikidot.com/{}", site, normalized))
+            .get(format!("https://{site}.wikidot.com/{normalized}"))
             .call();
         if let Err(ureq::Error::StatusCode(404)) = response {
             nonexistent.insert(slug_parse_result.clone());
@@ -294,9 +296,9 @@ fn check_existence(
                     slug: normalized.clone(),
                     kind: ReadErrorKind::UnexpectedStatus(code),
                 }
-                .into())
+                .into());
             }
-        };
+        }
     }
 
     Ok(PageExistenceBins {
@@ -346,7 +348,7 @@ fn find_page_tags_in_html(slug: &str, html: &str) -> crate::Result<Vec<String>> 
         None => return Ok(vec![]),
     } + marker.len();
     let end = start
-        + html[start..].find("\n").ok_or(ReadError {
+        + html[start..].find('\n').ok_or(ReadError {
             slug: slug.to_owned(),
             kind: ReadErrorKind::NoPageTags {
                 html: html.to_owned(),
@@ -354,7 +356,7 @@ fn find_page_tags_in_html(slug: &str, html: &str) -> crate::Result<Vec<String>> 
         })?;
     let mut tags = Vec::new();
     while start < end {
-        let tag_start = html[start..end].find(">").map(|idx| start + idx + 1);
+        let tag_start = html[start..end].find('>').map(|idx| start + idx + 1);
         let tag = match tag_start {
             None => break,
             Some(tag_start) => match html[tag_start..end].find("</a>").map(|idx| tag_start + idx) {
@@ -363,7 +365,7 @@ fn find_page_tags_in_html(slug: &str, html: &str) -> crate::Result<Vec<String>> 
                         slug: slug.to_owned(),
                         kind: ReadErrorKind::UnreadableTag(html[tag_start..end].to_owned()),
                     }
-                    .into())
+                    .into());
                 }
                 Some(tag_end) => {
                     start = tag_end + "</a>".len();
@@ -382,7 +384,7 @@ fn move_to_category(
     page: &PageRef,
     category: &str,
 ) -> crate::Result<()> {
-    move_page(agent, site, page, &format!("{}:{}", category, page.slug))
+    move_page(agent, site, page, &format!("{category}:{}", page.slug))
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -411,7 +413,9 @@ enum WriteErrorKind {
     UnexpectedResponse(Box<dyn Debug>),
     #[error("page locked by someone else")]
     Locked,
-    #[error("page locked, but Wikidot responded with something unexpected that will not let us know who locked it: {0:?}")]
+    #[error(
+        "page locked, but Wikidot responded with something unexpected that will not let us know who locked it: {0:?}"
+    )]
     UnidentifiedLockHolder(String),
     #[error("page does not exist")]
     Nonexistent,
@@ -511,7 +515,7 @@ fn set_contents(
                 slug: page.slug.clone(),
                 kind: WriteErrorKind::InconsistentState,
             }
-            .into())
+            .into());
         }
     };
     let lock_id_str = lock.id.to_string();
@@ -564,7 +568,7 @@ fn try_lock(
 ) -> crate::Result<PageLock> {
     let mut lock_params = vec![("mode", "page"), ("wiki_page", slug)];
     if forceful {
-        lock_params.push(("force_lock", "yes"))
+        lock_params.push(("force_lock", "yes"));
     }
     let lock_response: LockResponse =
         module_request(agent, site, "edit/PageEditModule", lock_params)?;
@@ -632,8 +636,7 @@ where
     loop {
         let response: R = agent
             .post(format!(
-                "https://{}.wikidot.com/ajax-module-connector.php",
-                site
+                "https://{site}.wikidot.com/ajax-module-connector.php",
             ))
             .send_form(
                 [
@@ -670,7 +673,7 @@ fn find_user_holding_lock(slug: &str, html: &str) -> crate::Result<String> {
     match html.match_indices("</a>").nth(1) {
         None => return Err(error.into()),
         Some((end, _)) => {
-            let start = html[..end].rfind(">").ok_or(error)?;
+            let start = html[..end].rfind('>').ok_or(error)?;
             Ok(html[start + 1..end].to_owned())
         }
     }
@@ -697,10 +700,10 @@ pub fn tag(
         nonexistent.len()
     );
     let info_msg = format!("this action will edit {} pages", existent.len())
-        + if !nonexistent.is_empty() {
-            &nonexistent_part
-        } else {
+        + if nonexistent.is_empty() {
             ""
+        } else {
+            &nonexistent_part
         };
 
     if !yes {
@@ -758,10 +761,10 @@ fn parse_tag_diff(diff_str: &str) -> crate::Result<HashSet<TagEdit>> {
     let mut diff = HashSet::new();
     let mut tags_in_diff = HashSet::new();
 
-    for part_str in diff_str.trim().split(",") {
+    for part_str in diff_str.trim().split(',') {
         let part = match part_str
             .chars()
-            .nth(0)
+            .next()
             .ok_or(TagDiffParseError::ConsecutiveSeparators)?
         {
             '+' => TagEdit {
@@ -798,7 +801,7 @@ fn apply_tag_diff(
                 slug: page.slug.clone(),
                 kind: WriteErrorKind::Nonexistent,
             }
-            .into())
+            .into());
         }
         Some(details) => (details.tags.clone(), details.id),
     };
@@ -881,10 +884,10 @@ pub fn self_revert(
         nonexistent.len()
     );
     let info_msg = format!("this action will edit (at most) {} pages", existent.len())
-        + if !nonexistent.is_empty() {
-            &nonexistent_part
-        } else {
+        + if nonexistent.is_empty() {
             ""
+        } else {
+            &nonexistent_part
         };
 
     if !yes {
@@ -924,7 +927,7 @@ fn self_revert_on_page(
                 slug: page.slug.clone(),
                 kind: WriteErrorKind::Nonexistent,
             }
-            .into())
+            .into());
         }
         Some(details) => details.id,
     }

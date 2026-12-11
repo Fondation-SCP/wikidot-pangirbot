@@ -8,8 +8,8 @@ use clap::{Parser, Subcommand};
 use scraper::{Html, Selector};
 use secrecy::{ExposeSecret, SecretString};
 use thiserror::Error;
-use tracing::{event, instrument, Level};
-use ureq::{http::Response, Agent, Body, Cookie};
+use tracing::{Level, event, instrument};
+use ureq::{Agent, Body, Cookie, http::Response};
 use zeroize::Zeroizing;
 
 mod actions;
@@ -165,7 +165,7 @@ fn read_pw_file() -> Result<SecretString> {
         return Err(PasswordFileError::NotRegularFile.into());
     }
     check_pw_file_on_unix(&metadata)?;
-    let mut pw = Zeroizing::new(String::with_capacity(metadata.len() as usize));
+    let mut pw = Zeroizing::new(String::with_capacity(usize::try_from(metadata.len())?));
     file.read_to_string(&mut pw)?;
     let trimming_len = pw.trim_end_matches(['\r', '\n']).len(); // `trim_end_matches` returns a slice without copying anything
     pw.truncate(trimming_len); // trim in place
@@ -230,9 +230,8 @@ fn extend_csrf_token(agent: &Agent, site: &str) -> Result<()> {
 
     let mut cookie_jar = agent.cookie_jar_lock();
 
-    let site_uri = format!("https://{}.wikidot.com", site).parse()?;
-    let new_wikidot_token7 =
-        Cookie::parse(format!("wikidot_token7={}", wikidot_token7), &site_uri)?;
+    let site_uri = format!("https://{site}.wikidot.com").parse()?;
+    let new_wikidot_token7 = Cookie::parse(format!("wikidot_token7={wikidot_token7}"), &site_uri)?;
     cookie_jar.insert(new_wikidot_token7, &site_uri)?;
 
     cookie_jar.release();
